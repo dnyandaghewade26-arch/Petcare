@@ -1,0 +1,39 @@
+services:
+  mongo:
+    image: public.ecr.aws/docker/library/mongo:7.0
+    volumes:
+      - petcare-db:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  api:
+    build: ./server
+    env_file: ./server/.env
+    environment:
+      MONGO_URI: mongodb://mongo:27017/
+      PORT: 5009
+      FRONTEND_URL: http://localhost:3009,http://127.0.0.1:3009
+    ports:
+      - "127.0.0.1:5009:5009"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:5009/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  frontend:
+    build:
+      context: ./client
+      args:
+        REACT_APP_API_URL: http://127.0.0.1:5009
+    ports:
+      - "127.0.0.1:3009:80"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  petcare-db:

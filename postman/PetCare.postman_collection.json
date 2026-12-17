@@ -1,0 +1,1151 @@
+{
+  "info": {
+    "name": "PetCare \u2013 API Integration Tests",
+    "_postman_id": "6e3e9738-ca52-47a5-8cfd-fbe0e0fdc12f",
+    "description": "Run with administrator credentials and a disposable or classroom demo DB. Creates synthetic adopters and archives a test pet. Historical applications remain. No stored secrets.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5009"
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "testPassword",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if(pm.info.requestName==='API health'){ pm.collectionVariables.set('runId', Date.now().toString()+'-'+Math.random().toString(36).slice(2,10)); pm.collectionVariables.set('testPassword','Test-'+Math.random().toString(36).slice(2)+'-Only'); }"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "API health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"MongoDB connected\",()=>{pm.expect(pm.response.json().connected).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Browse catalog",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/pets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Catalog array\",()=>{pm.expect(pm.response.json()).to.be.an(\"array\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invalid species",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/pets?species=invalid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register adopter A",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Adopter A\", \"email\": \"a-{{runId}}@petcare.example\", \"password\": \"{{testPassword}}\", \"role\": \"admin\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Role and token returned\",()=>{pm.expect(pm.response.json().user.role).to.eql('adopter');pm.expect(pm.response.json().token).to.be.a('string');});",
+              "if(pm.response.code<300)pm.collectionVariables.set('tokenA', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate registration",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Adopter A\", \"email\": \"a-{{runId}}@petcare.example\", \"password\": \"{{testPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409',()=>pm.response.to.have.status(409));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"a-{{runId}}@petcare.example\", \"password\": \"incorrect\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401',()=>pm.response.to.have.status(401));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adopter A login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"a-{{runId}}@petcare.example\", \"password\": \"{{testPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Role and token returned\",()=>{pm.expect(pm.response.json().user.role).to.eql('adopter');pm.expect(pm.response.json().token).to.be.a('string');});",
+              "if(pm.response.code<300)pm.collectionVariables.set('tokenA', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register adopter B",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Adopter B\", \"email\": \"b-{{runId}}@petcare.example\", \"password\": \"{{testPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Role and token returned\",()=>{pm.expect(pm.response.json().user.role).to.eql('adopter');pm.expect(pm.response.json().token).to.be.a('string');});",
+              "if(pm.response.code<300)pm.collectionVariables.set('tokenB', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Role and token returned\",()=>{pm.expect(pm.response.json().user.role).to.eql('admin');pm.expect(pm.response.json().token).to.be.a('string');});",
+              "if(pm.response.code<300)pm.collectionVariables.set('adminToken', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unauthenticated applications denied",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/adoptions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401',()=>pm.response.to.have.status(401));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adopter cannot manage pets",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/pets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Authenticated profile",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Admin role\",()=>{pm.expect(pm.response.json().user.role).to.eql(\"admin\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin adds pet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Demo {{runId}}\", \"species\": \"Dog\", \"sex\": \"Male\", \"breed\": \"Mixed breed\", \"ageMonths\": 24, \"location\": \"Pune\", \"description\": \"Sample test listing; created by automated integration tests.\", \"photo\": \"rescue\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "if(pm.response.code<300)pm.collectionVariables.set('petId', pm.response.json()._id);",
+              "pm.test(\"Active listing\",()=>{pm.expect(pm.response.json().active).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Search new pet",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/pets?q=Newman%20Demo%20{{runId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"New listing found\",()=>{pm.expect(pm.response.json().some(p=>p._id===pm.collectionVariables.get(\"petId\"))).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid pet rejected",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Demo {{runId}}\", \"species\": \"Dog\", \"sex\": \"Male\", \"breed\": \"Mixed breed\", \"ageMonths\": -5, \"location\": \"Pune\", \"description\": \"Sample test listing; created by automated integration tests.\", \"photo\": \"rescue\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adopter cannot add pet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Demo {{runId}}\", \"species\": \"Dog\", \"sex\": \"Male\", \"breed\": \"Mixed breed\", \"ageMonths\": 24, \"location\": \"Pune\", \"description\": \"Sample test listing; created by automated integration tests.\", \"photo\": \"rescue\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request adoption A",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"petId\": \"{{petId}}\", \"message\": \"I can provide a safe and caring home.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "if(pm.response.code<300)pm.collectionVariables.set('requestA', pm.response.json().id);",
+              "pm.test(\"Pending status\",()=>{pm.expect(pm.response.json().status).to.eql(\"pending\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate adoption denied",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"petId\": \"{{petId}}\", \"message\": \"I can provide a safe and caring home.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409',()=>pm.response.to.have.status(409));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request adoption B",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"petId\": \"{{petId}}\", \"message\": \"I have suitable space and experience.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "if(pm.response.code<300)pm.collectionVariables.set('requestB', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adopter A sees only own requests",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Cross-user isolation\",()=>{pm.expect(pm.response.json().some(a=>a._id===pm.collectionVariables.get(\"requestA\"))).to.eql(true);pm.expect(pm.response.json().some(a=>a._id===pm.collectionVariables.get(\"requestB\"))).to.eql(false);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cross-user withdrawal blocked",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestB}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"withdrawn\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adopter cannot approve",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestA}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"approved\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409',()=>pm.response.to.have.status(409));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin sees both requests",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Both applications present\",()=>{const a=pm.response.json();pm.expect(a.some(v=>v._id===pm.collectionVariables.get(\"requestA\"))).to.eql(true);pm.expect(a.some(v=>v._id===pm.collectionVariables.get(\"requestB\"))).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin approves A",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestA}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"approved\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Status approved\",()=>{pm.expect(pm.response.json().status).to.eql(\"approved\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second approval prevented",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestB}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"approved\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409',()=>pm.response.to.have.status(409));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approved pet hidden from public catalog",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/pets?q=Newman%20Demo%20{{runId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Unavailable listing hidden\",()=>{pm.expect(pm.response.json().some(p=>p._id===pm.collectionVariables.get(\"petId\"))).to.eql(false);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin rejects B",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestB}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"rejected\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Rejected recorded\",()=>{pm.expect(pm.response.json().status).to.eql(\"rejected\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin completes A",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestA}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"completed\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Completed recorded\",()=>{pm.expect(pm.response.json().status).to.eql(\"completed\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Completed request is terminal",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions/{{requestA}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"cancelled\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409',()=>pm.response.to.have.status(409));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid status filter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/adoptions?status=invalid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update pet profile",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pets/{{petId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Newman Demo {{runId}}\", \"species\": \"Dog\", \"sex\": \"Male\", \"breed\": \"Mixed breed\", \"ageMonths\": 24, \"location\": \"Akurdi\", \"description\": \"Sample test listing; created by automated integration tests.\", \"photo\": \"rescue\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Updated location\",()=>{pm.expect(pm.response.json().location).to.eql(\"Akurdi\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Archive pet",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pets/{{petId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin archive remains visible",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/pets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Archive history preserved\",()=>{const p=pm.response.json().find(p=>p._id===pm.collectionVariables.get(\"petId\"));pm.expect(p.active).to.eql(false);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin stats",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/stats"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"Counts returned\",()=>{pm.expect(pm.response.json().counts.completed).to.be.a(\"number\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin adopter directory",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/adopters"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "pm.test('JSON response',()=>pm.response.to.be.json);",
+              "pm.test(\"No password hashes\",()=>{pm.expect(pm.response.json().every(u=>!(\"passwordHash\" in u))).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

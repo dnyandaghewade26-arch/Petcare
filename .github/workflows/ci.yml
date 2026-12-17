@@ -1,0 +1,81 @@
+name: PetCare CI-CD
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: public.ecr.aws/docker/library/mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MONGO_URI: mongodb://127.0.0.1:27017/
+      DB_NAME: petcare_test
+      JWT_SECRET: ci-only-petcare-jwt-not-for-production-123456789
+      PETCARE_ADMIN_EMAIL: ci-admin@petcare.example
+      PETCARE_ADMIN_PASSWORD: ci-only-demo-password-not-production
+      POSTMAN_ADMIN_EMAIL: ci-admin@petcare.example
+      POSTMAN_ADMIN_PASSWORD: ci-only-demo-password-not-production
+      POSTMAN_BASE_URL: http://127.0.0.1:5009
+      PORT: 5009
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install backend and run unit tests
+        working-directory: server
+        run: npm ci && npm test
+      - name: Run MongoDB integration tests
+        working-directory: server
+        run: |
+          npm run create-admin
+          npm run seed
+          npm start > /tmp/petcare-api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5009/api/health; then break; fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:5009/api/health
+          npm run test:postman
+      - name: Build frontend
+        working-directory: client
+        env:
+          CI: true
+          GENERATE_SOURCEMAP: false
+          INLINE_RUNTIME_CHUNK: false
+        run: npm ci && npm run build
+      - name: Validate Docker builds
+        run: |
+          docker build -t petcare-api:ci server
+          docker build -t petcare-client:ci client
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render if configured
+        env:
+          DEPLOY_HOOK: ${{ secrets.PETCARE_RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$DEPLOY_HOOK" ]; then
+            curl --fail --silent --show-error --request POST "$DEPLOY_HOOK" >/dev/null
+            echo 'Render deployment requested.'
+          else
+            echo 'No Render deploy hook configured; deployment skipped.'
+          fi
